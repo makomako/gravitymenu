@@ -65,3 +65,16 @@ test('tiltFromOrientation picks the roll axis for each screen angle', () => {
   assert.equal(GravityMenu.tiltFromOrientation(20, 88, 270), -20);
   assert.equal(GravityMenu.tiltFromOrientation(null, 20, 0), null);
 });
+
+test('resolveQuadrant falls back to viewport aspect and gamma sign', () => {
+  // angle agrees with the viewport: trust it
+  assert.equal(GravityMenu.resolveQuadrant(0, 390, 844, 10), 0);
+  assert.equal(GravityMenu.resolveQuadrant(90, 844, 390, -88), 1);
+  assert.equal(GravityMenu.resolveQuadrant(270, 844, 390, 88), 3);
+  // iOS Safari: angle stuck at 0 after rotating to landscape.
+  // gamma sign tells the two landscape directions apart.
+  assert.equal(GravityMenu.resolveQuadrant(0, 844, 390, -88), 1);
+  assert.equal(GravityMenu.resolveQuadrant(0, 844, 390, 88), 3);
+  // angle stuck at 90 after rotating back to portrait
+  assert.equal(GravityMenu.resolveQuadrant(90, 390, 844, 10), 0);
+});

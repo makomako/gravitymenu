@@ -88,6 +88,26 @@
   }
 
   /*
+   * Which quadrant (0 portrait, 1 landscape-primary, 2 upside down,
+   * 3 landscape-secondary) the screen is in. screen.orientation.angle
+   * does not reliably follow rotation on iOS Safari, so cross-check it
+   * against the viewport aspect ratio: if the viewport is landscape but
+   * the angle claims portrait, infer the landscape direction from the
+   * sign of gamma (about -90 in landscape-primary, +90 in secondary).
+   */
+  function resolveQuadrant(angle, width, height, gamma) {
+    var quadrant = ((Math.round((angle || 0) / 90) % 4) + 4) % 4;
+    var landscapeViewport = width > height;
+    if (landscapeViewport && quadrant % 2 === 0) {
+      return gamma < 0 ? 1 : 3;
+    }
+    if (!landscapeViewport && quadrant % 2 === 1) {
+      return 0;
+    }
+    return quadrant;
+  }
+
+  /*
    * Tilt trigger state machine for dock mode.
    * Feed it relative tilt samples with timestamps; it returns the side to
    * dock to when a deliberate tilt completes, or null otherwise.
@@ -268,7 +288,8 @@
     } else if (typeof global.orientation === 'number') {
       angle = global.orientation;
     }
-    var quadrant = ((Math.round(angle / 90) % 4) + 4) % 4;
+    var quadrant = resolveQuadrant(
+      angle, global.innerWidth || 0, global.innerHeight || 0, event.gamma);
     // Near-vertical portrait (|beta| close to 90) is the Euler-angle
     // singularity: gamma becomes unstable and can flip sign. Freeze
     // instead of letting the button jump; samples resume on their own
@@ -276,7 +297,7 @@
     if ((quadrant === 0 || quadrant === 2) &&
         event.beta !== null && event.beta !== undefined &&
         Math.abs(event.beta) > 85) return;
-    var tilt = tiltFromOrientation(event.beta, event.gamma, angle);
+    var tilt = tiltFromOrientation(event.beta, event.gamma, quadrant * 90);
     if (tilt === null) return;
     if (this._quadrant !== undefined && this._quadrant !== quadrant) {
       // The tilt axis changed (portrait <-> landscape): the old baseline
@@ -334,7 +355,8 @@
         relative: this.relative,
         baseline: this.baseline,
         dock: this.dockSide,
-        armed: this.trigger.armed
+        armed: this.trigger.armed,
+        quadrant: this._quadrant
       });
     }
   };
@@ -485,6 +507,7 @@
   GravityMenu.followPosition = followPosition;
   GravityMenu.nudgeAmount = nudgeAmount;
   GravityMenu.tiltFromOrientation = tiltFromOrientation;
+  GravityMenu.resolveQuadrant = resolveQuadrant;
   GravityMenu.TiltTrigger = TiltTrigger;
   GravityMenu.DEFAULTS = DEFAULTS;
 

@@ -208,6 +208,7 @@
       'gamma ' + fmt(t && t.gamma, '°') +
       ' / 相対 ' + fmt(t && t.relative, '°') +
       ' / 基準 ' + fmt(t && t.baseline, '°') +
+      ' / 向き ' + (t && t.quadrant !== undefined ? t.quadrant * 90 + '°' : '—') +
       ' / ドック ' + menu.dockSide +
       ' / 発火 ' + fires + '回';
   }
