@@ -53,3 +53,15 @@ test('TiltTrigger resets the candidate when tilt drops below threshold', () => {
   assert.equal(trigger.update(20, 'left', 500), null);    // only 200ms held
   assert.equal(trigger.update(20, 'left', 600), 'right');
 });
+
+test('tiltFromOrientation picks the roll axis for each screen angle', () => {
+  // portrait: gamma is the left/right tilt
+  assert.equal(GravityMenu.tiltFromOrientation(60, 20, 0), 20);
+  // landscape-primary: beta, same sign convention (positive = right down)
+  assert.equal(GravityMenu.tiltFromOrientation(20, -88, 90), 20);
+  // portrait upside down: gamma flips
+  assert.equal(GravityMenu.tiltFromOrientation(-60, 20, 180), -20);
+  // landscape-secondary: beta flips
+  assert.equal(GravityMenu.tiltFromOrientation(20, 88, 270), -20);
+  assert.equal(GravityMenu.tiltFromOrientation(null, 20, 0), null);
+});

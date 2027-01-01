@@ -72,6 +72,22 @@
   }
 
   /*
+   * Effective left/right tilt of the screen (positive = right side down)
+   * from a deviceorientation sample, for each screen orientation angle.
+   * In portrait the roll shows up in gamma; in landscape it shows up in
+   * beta, with the sign flipping between the two landscape directions.
+   */
+  function tiltFromOrientation(beta, gamma, angle) {
+    if (beta === null || beta === undefined ||
+        gamma === null || gamma === undefined) return null;
+    var quadrant = ((Math.round((angle || 0) / 90) % 4) + 4) % 4;
+    if (quadrant === 1) return beta;    // landscape-primary (90)
+    if (quadrant === 2) return -gamma;  // portrait upside down (180)
+    if (quadrant === 3) return -beta;   // landscape-secondary (270)
+    return gamma;                       // portrait (0)
+  }
+
+  /*
    * Tilt trigger state machine for dock mode.
    * Feed it relative tilt samples with timestamps; it returns the side to
    * dock to when a deliberate tilt completes, or null otherwise.
@@ -244,8 +260,34 @@
   };
 
   GravityMenu.prototype._handleOrientation = function (event) {
-    if (this.simulated || event.gamma === null || event.gamma === undefined) return;
-    this._sample(event.gamma);
+    if (this.simulated) return;
+    var angle = 0;
+    if (global.screen && global.screen.orientation &&
+        typeof global.screen.orientation.angle === 'number') {
+      angle = global.screen.orientation.angle;
+    } else if (typeof global.orientation === 'number') {
+      angle = global.orientation;
+    }
+    var quadrant = ((Math.round(angle / 90) % 4) + 4) % 4;
+    // Near-vertical portrait (|beta| close to 90) is the Euler-angle
+    // singularity: gamma becomes unstable and can flip sign. Freeze
+    // instead of letting the button jump; samples resume on their own
+    // once the phone comes back to a normal holding angle.
+    if ((quadrant === 0 || quadrant === 2) &&
+        event.beta !== null && event.beta !== undefined &&
+        Math.abs(event.beta) > 85) return;
+    var tilt = tiltFromOrientation(event.beta, event.gamma, angle);
+    if (tilt === null) return;
+    if (this._quadrant !== undefined && this._quadrant !== quadrant) {
+      // The tilt axis changed (portrait <-> landscape): the old baseline
+      // is in different units, so recalibrate from the next sample.
+      this.baseline = null;
+      this.smoothed = null;
+      this.trigger.armed = true;
+      this.trigger.candidateSide = null;
+    }
+    this._quadrant = quadrant;
+    this._sample(tilt);
   };
 
   // Feed a simulated relative tilt (degrees from baseline) through the
@@ -265,9 +307,16 @@
 
   GravityMenu.prototype._sample = function (gamma, instant) {
     this.gamma = gamma;
-    this.smoothed = (this.smoothed === null || instant)
-      ? gamma
-      : this.smoothed + (gamma - this.smoothed) * 0.35;
+    if (this.smoothed === null || instant) {
+      this.smoothed = gamma;
+    } else {
+      // Clamp the per-sample step so a single unstable sensor reading
+      // (e.g. gamma flipping near vertical) cannot yank the smoothed
+      // tilt across the threshold. A real, sustained tilt still
+      // converges within a few samples.
+      var step = clamp(gamma - this.smoothed, -15, 15);
+      this.smoothed = this.smoothed + step * 0.35;
+    }
     if (this.baseline === null) this.baseline = this.smoothed;
     this.relative = this.smoothed - this.baseline;
 
@@ -368,6 +417,10 @@
   /* ----- drag fallback ----- */
 
   GravityMenu.prototype._handlePointerDown = function (event) {
+    // A drag on touch may never produce a click, leaving the suppression
+    // armed to swallow the next genuine tap. A new pointer down means
+    // any pending suppression is stale.
+    this._suppressClick = false;
     this._drag = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -431,6 +484,7 @@
   GravityMenu.dockPosition = dockPosition;
   GravityMenu.followPosition = followPosition;
   GravityMenu.nudgeAmount = nudgeAmount;
+  GravityMenu.tiltFromOrientation = tiltFromOrientation;
   GravityMenu.TiltTrigger = TiltTrigger;
   GravityMenu.DEFAULTS = DEFAULTS;
 
