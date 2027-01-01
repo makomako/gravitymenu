@@ -6,6 +6,9 @@
 A bottom-docked menu button that slides to the downhill side when the phone
 is tilted, so it stays under whichever thumb is holding the phone.
 
+**デモ:** https://makomako.github.io/gravitymenu/
+（スマホで開いて「傾きセンサーを有効にする」をタップすると実機で試せる）
+
 ## 構想
 
 スマホ向けWebサイトのハンバーガーメニューは、画面上部の左右どちらかに
