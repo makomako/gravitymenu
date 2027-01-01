@@ -1,0 +1,55 @@
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const GravityMenu = require('./gravitymenu.js');
+
+test('dockPosition keeps the offset from each edge', () => {
+  // viewport 390, button 60, offset 96 -> right dock x = 390 - 96 - 60
+  assert.equal(GravityMenu.dockPosition('left', 390, 60, 96), 96);
+  assert.equal(GravityMenu.dockPosition('right', 390, 60, 96), 234);
+});
+
+test('offset is clamped so dock positions never cross', () => {
+  assert.equal(GravityMenu.clampOffset(500, 390, 60), 165);
+  assert.equal(
+    GravityMenu.dockPosition('left', 390, 60, 500),
+    GravityMenu.dockPosition('right', 390, 60, 500)
+  );
+});
+
+test('followPosition maps tilt onto the travel between docks', () => {
+  assert.equal(GravityMenu.followPosition(-30, 30, 390, 60, 24), 24);
+  assert.equal(GravityMenu.followPosition(30, 30, 390, 60, 24), 306);
+  assert.equal(GravityMenu.followPosition(0, 30, 390, 60, 24), 165);
+  // beyond the range it clamps instead of leaving the screen
+  assert.equal(GravityMenu.followPosition(90, 30, 390, 60, 24), 306);
+});
+
+test('nudge previews a move only toward the opposite side', () => {
+  assert.equal(GravityMenu.nudgeAmount(20, 'right', 6, 15), 0);
+  assert.equal(GravityMenu.nudgeAmount(-20, 'right', 6, 15), -10);
+  assert.ok(GravityMenu.nudgeAmount(-10, 'right', 6, 15) < 0);
+  assert.ok(GravityMenu.nudgeAmount(-10, 'right', 6, 15) > -10);
+});
+
+test('TiltTrigger fires after the hold, then needs the dead zone to re-arm', () => {
+  const trigger = new GravityMenu.TiltTrigger({ threshold: 15, holdMs: 250, deadZone: 6 });
+  assert.equal(trigger.update(20, 'left', 0), null);      // candidate starts
+  assert.equal(trigger.update(20, 'left', 200), null);    // not held long enough
+  assert.equal(trigger.update(20, 'right', 300), null);   // already there: consumed
+  assert.equal(trigger.update(-20, 'right', 400), null);  // disarmed, no bounce
+  assert.equal(trigger.update(0, 'right', 500), null);    // back in dead zone: re-arm
+  assert.equal(trigger.update(-20, 'right', 600), null);
+  assert.equal(trigger.update(-20, 'right', 900), 'left');
+});
+
+test('TiltTrigger resets the candidate when tilt drops below threshold', () => {
+  const trigger = new GravityMenu.TiltTrigger({ threshold: 15, holdMs: 250, deadZone: 6 });
+  assert.equal(trigger.update(20, 'left', 0), null);
+  assert.equal(trigger.update(10, 'left', 200), null);    // dropped: candidate reset
+  assert.equal(trigger.update(20, 'left', 300), null);    // candidate restarts here
+  assert.equal(trigger.update(20, 'left', 500), null);    // only 200ms held
+  assert.equal(trigger.update(20, 'left', 600), 'right');
+});

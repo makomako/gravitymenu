@@ -1,4 +1,266 @@
 <!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>gravitymenu — 傾きで寄るメニューボタン</title>
+<link rel="stylesheet" href="gravitymenu.css">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    line-height: 1.8;
+    background: Canvas;
+    color: CanvasText;
+  }
+  header {
+    position: sticky; top: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 20px 10px;
+    background: color-mix(in srgb, Canvas 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+    font-weight: 700;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 20px 20px 160px; }
+  h1 { font-size: 1.5rem; line-height: 1.4; }
+  .panel {
+    border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+    border-radius: 16px;
+    padding: 16px;
+    display: grid;
+    gap: 14px;
+    margin: 24px 0;
+  }
+  .panel h2 { font-size: 1rem; margin: 0; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row label { flex: 0 0 9.5em; font-size: .9rem; }
+  .row input[type="range"] { flex: 1; min-width: 120px; }
+  .row output { flex: 0 0 4.5em; text-align: right; font-variant-numeric: tabular-nums; font-size: .9rem; }
+  button.action, .segmented button {
+    font: inherit; font-size: .95rem;
+    border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
+    background: Canvas; color: CanvasText;
+    border-radius: 999px; padding: 8px 16px; cursor: pointer;
+  }
+  button.action.primary { background: CanvasText; color: Canvas; border-color: transparent; font-weight: 700; }
+  .segmented { display: inline-flex; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 999px; overflow: hidden; }
+  .segmented button { border: 0; border-radius: 0; }
+  .segmented button[aria-pressed="true"] { background: CanvasText; color: Canvas; font-weight: 700; }
+  #status { font-size: .9rem; opacity: .85; margin: 0; }
+  #debug {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: .8rem; white-space: pre-wrap; margin: 0; opacity: .85;
+  }
+  .sheet-backdrop {
+    position: fixed; inset: 0; background: rgb(0 0 0 / .35);
+    opacity: 0; pointer-events: none; transition: opacity .25s;
+    z-index: 900;
+  }
+  .sheet {
+    position: fixed; z-index: 950;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 92px);
+    width: min(78vw, 320px);
+    background: Canvas; color: CanvasText;
+    border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+    border-radius: 20px; padding: 10px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / .3);
+    opacity: 0; pointer-events: none;
+    transform: translateY(12px); transition: opacity .25s, transform .25s;
+  }
+  .sheet[data-side="left"] { left: 16px; }
+  .sheet[data-side="right"] { right: 16px; }
+  .sheet a {
+    display: block; padding: 12px 14px; border-radius: 12px;
+    color: inherit; text-decoration: none; font-weight: 600;
+  }
+  .sheet a:active { background: color-mix(in srgb, CanvasText 10%, transparent); }
+  body.sheet-open .sheet-backdrop { opacity: 1; pointer-events: auto; }
+  body.sheet-open .sheet { opacity: 1; pointer-events: auto; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .sheet, .sheet-backdrop { transition: none; }
+  }
+</style>
+</head>
 <body>
-	grqvitymenu
+<header>gravitymenu</header>
+<main>
+  <h1>傾けると、メニューボタンが親指の方へ寄ってくる</h1>
+  <p>
+    スマホ向けWebサイトのハンバーガーメニューは、画面上部の左右どちらかに固定されていることが多い。
+    片手で持っていると、反対側の上部は親指が届かない。かといって下部に固定しても、持ち替えるたびに遠くなる。
+  </p>
+  <p>
+    gravitymenuは、メニューボタンを画面下部に置き、スマホを傾けると下り側へスライドして止まる。
+    左手に持ち替えたら左へ傾ける。ボタンが親指の下へ寄ってくる。押す瞬間は止まっているので、狙いがぶれない。
+  </p>
+
+  <section class="panel" aria-label="プロトタイプの調整">
+    <h2>試す</h2>
+    <div class="row">
+      <button class="action primary" id="enable" type="button">傾きセンサーを有効にする</button>
+      <button class="action" id="calibrate" type="button">今の持ち方を基準にする</button>
+    </div>
+    <p id="status">センサーはまだ有効になっていません。下のシミュレーションでも試せます。</p>
+    <div class="row">
+      <label for="sim">傾きシミュレーション</label>
+      <input id="sim" type="range" min="-30" max="30" step="1" value="0">
+      <output id="simOut">0°</output>
+    </div>
+    <div class="row">
+      <label>モード</label>
+      <span class="segmented" role="group" aria-label="モード">
+        <button id="modeDock" type="button" aria-pressed="true">ドック</button>
+        <button id="modeFollow" type="button" aria-pressed="false">常時追従</button>
+      </span>
+    </div>
+    <div class="row">
+      <label for="threshold">発火する傾き</label>
+      <input id="threshold" type="range" min="8" max="25" step="1" value="15">
+      <output id="thresholdOut">15°</output>
+    </div>
+    <div class="row">
+      <label for="hold">保持時間</label>
+      <input id="hold" type="range" min="0" max="600" step="50" value="250">
+      <output id="holdOut">250ms</output>
+    </div>
+    <div class="row">
+      <label for="offset">端からのオフセット</label>
+      <input id="offset" type="range" min="0" max="128" step="4" value="24">
+      <output id="offsetOut">24px</output>
+    </div>
+    <p id="debug">gamma — / 相対 — / 基準 — / ドック right / 発火 0回</p>
+  </section>
+
+  <p>
+    ボタンはドラッグでも移動でき、離すと近い側に吸着する。タップすると、ドックしている側に寄せたメニューが開く。
+    左右端ぴったりだと親指が画面の縁に引っかかるので、端からのオフセットで内側へ寄せられる。
+  </p>
+  <p>
+    常時追従モードは比較用。傾きに比例してボタンが動き続けるので、狙う対象自体が動いて押しづらいことが分かる。
+    ドック方式は、傾きを「左右どちらに置くか」の切り替えとしてだけ使う。
+  </p>
+  <p>
+    iOS Safariでは、傾きセンサーの許可をタップ操作から取る必要がある。
+    そのためgravitymenuは、最初から黙って有効化されるものではなく、利用者が選んで有効にする部品として設計している。
+    センサーが使えない環境では、ドラッグと位置の記憶がフォールバックになる。
+  </p>
+  <p>
+    このページはダミー記事を兼ねたデモで、下までスクロールしてもボタンは下部に残る。
+    本文の末尾がボタンに隠れないよう、余白も確保してある。
+  </p>
+</main>
+
+<div class="sheet-backdrop" id="backdrop"></div>
+<nav class="sheet" id="sheet" data-side="right" aria-label="メニュー">
+  <a href="#">ホーム</a>
+  <a href="#">記事一覧</a>
+  <a href="#">プロフィール</a>
+  <a href="#">設定</a>
+</nav>
+
+<button id="menuButton" type="button" aria-label="メニューを開く" aria-expanded="false">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>
+</button>
+
+<script src="gravitymenu.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let fires = 0;
+  let lastTilt = null;
+
+  const menu = new GravityMenu($('menuButton'), {
+    mode: 'dock',
+    threshold: 15,
+    holdMs: 250,
+    offset: 24,
+    vibrate: true,
+    onDock(side) {
+      fires += 1;
+      $('sheet').dataset.side = side;
+      renderDebug();
+    },
+    onTilt(tilt) {
+      lastTilt = tilt;
+      renderDebug();
+    },
+    onSensorStatus(status) {
+      const messages = {
+        granted: 'センサー有効。スマホを左右に傾けてみてください。',
+        denied: 'センサーの許可が得られませんでした。シミュレーションとドラッグで試せます。',
+        unsupported: 'このブラウザでは傾きセンサーが使えません。シミュレーションとドラッグで試せます。',
+        'no-events': '許可は得られましたが、センサーの値が届いていません。埋め込み表示ではブロックされることがあります。Safariで直接開くと試せる場合があります。',
+        simulated: 'シミュレーション中です。実機の傾きに戻すには「傾きセンサーを有効にする」を押してください。'
+      };
+      $('status').textContent = messages[status] || status;
+    }
+  });
+
+  function fmt(value, unit) {
+    return value === null || value === undefined ? '—' : value.toFixed(1) + unit;
+  }
+  function renderDebug() {
+    const t = lastTilt;
+    $('debug').textContent =
+      'gamma ' + fmt(t && t.gamma, '°') +
+      ' / 相対 ' + fmt(t && t.relative, '°') +
+      ' / 基準 ' + fmt(t && t.baseline, '°') +
+      ' / ドック ' + menu.dockSide +
+      ' / 発火 ' + fires + '回';
+  }
+
+  $('enable').addEventListener('click', () => {
+    $('sim').value = '0';
+    $('simOut').textContent = '0°';
+    menu.enableSensor();
+  });
+  $('calibrate').addEventListener('click', () => menu.calibrate());
+
+  $('sim').addEventListener('input', (event) => {
+    const value = Number(event.target.value);
+    $('simOut').textContent = value + '°';
+    menu.setSimulatedTilt(value);
+  });
+
+  function setMode(mode) {
+    menu.setMode(mode);
+    $('modeDock').setAttribute('aria-pressed', String(mode === 'dock'));
+    $('modeFollow').setAttribute('aria-pressed', String(mode === 'follow'));
+  }
+  $('modeDock').addEventListener('click', () => setMode('dock'));
+  $('modeFollow').addEventListener('click', () => setMode('follow'));
+
+  $('threshold').addEventListener('input', (event) => {
+    $('thresholdOut').textContent = event.target.value + '°';
+    menu.setThreshold(Number(event.target.value));
+  });
+  $('hold').addEventListener('input', (event) => {
+    $('holdOut').textContent = event.target.value + 'ms';
+    menu.setHoldMs(Number(event.target.value));
+  });
+  $('offset').addEventListener('input', (event) => {
+    $('offsetOut').textContent = event.target.value + 'px';
+    menu.setOffset(Number(event.target.value));
+  });
+
+  function setSheet(open) {
+    document.body.classList.toggle('sheet-open', open);
+    $('menuButton').setAttribute('aria-expanded', String(open));
+    $('menuButton').setAttribute('aria-label', open ? 'メニューを閉じる' : 'メニューを開く');
+  }
+  $('menuButton').addEventListener('click', () => {
+    setSheet(!document.body.classList.contains('sheet-open'));
+  });
+  $('backdrop').addEventListener('click', () => setSheet(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') setSheet(false);
+  });
+  $('sheet').addEventListener('click', (event) => {
+    if (event.target.closest('a')) setSheet(false);
+  });
+</script>
 </body>
+</html>

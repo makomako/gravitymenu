@@ -1,0 +1,51 @@
+/*
+ * gravitymenu button styles.
+ * The JS positions the button with transform: translate3d(x, 0, 0) from
+ * the left edge, so the button itself is anchored at left: 0.
+ * Override the custom properties to restyle it.
+ */
+.gravitymenu-button {
+  --gravitymenu-size: 60px;
+  --gravitymenu-bottom: 20px;
+  --gravitymenu-bg: #1c1c1e;
+  --gravitymenu-fg: #fff;
+  --gravitymenu-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+
+  position: fixed;
+  left: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--gravitymenu-bottom));
+  width: var(--gravitymenu-size);
+  height: var(--gravitymenu-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gravitymenu-bg);
+  color: var(--gravitymenu-fg);
+  box-shadow: var(--gravitymenu-shadow);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: none; /* horizontal drags belong to the button, not scrolling */
+  -webkit-tap-highlight-color: transparent;
+  z-index: 1000;
+}
+
+.gravitymenu-button:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 3px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .gravitymenu-button {
+    --gravitymenu-bg: #f2f2f7;
+    --gravitymenu-fg: #1c1c1e;
+    --gravitymenu-shadow: 0 8px 24px rgb(0 0 0 / 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gravitymenu-button {
+    transition: none !important;
+  }
+}
